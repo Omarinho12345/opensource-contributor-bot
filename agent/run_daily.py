@@ -83,10 +83,20 @@ def run_worker(brief: str, minutes: int, state_file: str, repo: str) -> int:
     if not hermes:
         log(state_file, "ERROR: `hermes` CLI not on PATH. Install Hermes first.")
         return 3
+    # Model comes from the profile default (muse-spark contributor tier).
+    # Override per-run without code changes:
+    #   HERMES_WORKER_PROVIDER=opencode-free HERMES_WORKER_MODEL=<id>
+    cmd = [hermes, "chat", "-q", brief]
+    provider = os.environ.get("HERMES_WORKER_PROVIDER", "")
+    model = os.environ.get("HERMES_WORKER_MODEL", "")
+    if provider:
+        cmd += ["--provider", provider]
+    if model:
+        cmd += ["-m", model]
     timeout = minutes * 60 + 120
     log(state_file, f"WORKER START {repo} (slot {minutes} min)")
     try:
-        r = subprocess.run([hermes, "chat", "-q", brief],
+        r = subprocess.run(cmd,
                            cwd=ROOT, timeout=timeout,
                            capture_output=True, text=True)
         tail = (r.stdout or "")[-1500:]
