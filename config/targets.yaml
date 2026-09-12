@@ -1,0 +1,46 @@
+# What the bot looks for. Edit freely — scout reads this file.
+topics:
+  # AI / ML
+  - machine-learning
+  - deep-learning
+  - llm
+  - ai-agents
+  # science
+  - bioinformatics
+  - climate
+  - astrophysics
+  - scientific-computing
+  - computational-biology
+  # broadly important
+  - accessibility
+  - education
+  - open-data
+  - public-health
+  - renewable-energy
+
+languages:
+  - Python
+  - TypeScript
+  - JavaScript
+  - Rust
+  - Go
+
+# Only repos that matter: actively maintained, real users.
+min_stars: 500
+pushed_within_days: 90
+
+# Issue labels worth picking up (ordered by preference).
+labels:
+  - "good first issue"
+  - "help wanted"
+  - "documentation"
+  - "bug"
+
+max_repos_per_day: 2
+budget_minutes_per_day: 120
+
+# Never touch these (noisy, hostile to bots, or license traps).
+exclude_repos:
+  - "996icu/996.ICU"
+exclude_licenses:
+  - "SSPL-1.0"

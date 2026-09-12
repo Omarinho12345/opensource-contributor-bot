@@ -1,0 +1,142 @@
+"""Daily runner: spend up to --budget-minutes contributing via full Hermes agents.
+
+Flow:
+  1. Run find_projects.py (or reuse today's state/candidates-YYYY-MM-DD.json).
+  2. For each candidate (up to max_repos_per_day): build a worker brief from
+     agent/prompts/worker.md + the repo + sample issues, then run it as a full
+     Hermes agent:  `hermes chat -q "<brief>"`.
+  3. Stop when the budget is spent. Log everything to state/YYYY-MM-DD.md.
+
+Designed to run DETACHED (cron ticks die after 3 min — this runner lives for
+up to 2h). Launch it from the Hermes cron scout, or manually:
+
+    python agent/run_daily.py --budget-minutes 120
+    python agent/run_daily.py --budget-minutes 20 --dry-run   # print plan only
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STATE = os.path.join(ROOT, "state")
+WORKER_PROMPT = os.path.join(ROOT, "agent", "prompts", "worker.md")
+
+
+def load_yaml(path: str) -> dict:
+    import yaml  # type: ignore
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def today() -> str:
+    return dt.date.today().isoformat()
+
+
+def log(state_file: str, line: str) -> None:
+    stamp = dt.datetime.now().strftime("%H:%M:%S")
+    with open(state_file, "a", encoding="utf-8") as f:
+        f.write(f"[{stamp}] {line}\n")
+    print(f"[{stamp}] {line}")
+
+
+def ensure_candidates(top: int) -> dict:
+    """Return today's candidates, running the scout first if needed."""
+    path = os.path.join(STATE, f"candidates-{today()}.json")
+    if not os.path.exists(path):
+        print("No candidates for today — running scout ...")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "agent", "find_projects.py"),
+                            "--top", str(top)], cwd=ROOT)
+        if r.returncode != 0 and not os.path.exists(path):
+            raise SystemExit("Scout found nothing. Widen config/targets.yaml and retry.")
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def build_brief(candidate: dict, minutes: int) -> str:
+    with open(WORKER_PROMPT, encoding="utf-8") as f:
+        template = f.read()
+    samples = "\n".join(
+        f"- #{s['number']} [{s['label']}] {s['title']} — {s['url']}"
+        for s in candidate.get("sample_issues", [])[:4]
+    ) or "(pick any open `good first issue` / `help wanted` issue yourself)"
+    return template.format(
+        repo=candidate["repo"],
+        repo_url=candidate["url"],
+        language=candidate.get("language") or "unknown",
+        description=candidate.get("description") or "",
+        sample_issues=samples,
+        minutes=minutes,
+        workdir=os.path.join(ROOT, "work"),
+        state_file=os.path.join(STATE, f"{today()}.md"),
+    )
+
+
+def run_worker(brief: str, minutes: int, state_file: str, repo: str) -> int:
+    hermes = shutil.which("hermes")
+    if not hermes:
+        log(state_file, "ERROR: `hermes` CLI not on PATH. Install Hermes first.")
+        return 3
+    timeout = minutes * 60 + 120
+    log(state_file, f"WORKER START {repo} (slot {minutes} min)")
+    try:
+        r = subprocess.run([hermes, "chat", "-q", brief],
+                           cwd=ROOT, timeout=timeout,
+                           capture_output=True, text=True)
+        tail = (r.stdout or "")[-1500:]
+        log(state_file, f"WORKER END {repo} exit={r.returncode} tail: {tail!r}")
+        if r.stderr:
+            log(state_file, f"WORKER STDERR tail: {(r.stderr or '')[-500:]!r}")
+        return r.returncode
+    except subprocess.TimeoutExpired:
+        log(state_file, f"WORKER TIMEOUT {repo} after {minutes} min slot — moving on.")
+        return 124
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--budget-minutes", type=int, default=120)
+    ap.add_argument("--config", default=os.path.join(ROOT, "config", "targets.yaml"))
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    cfg = load_yaml(args.config)
+    per_repo = max(20, args.budget_minutes // max(1, int(cfg.get("max_repos_per_day", 2))))
+    data = ensure_candidates(top=int(cfg.get("max_repos_per_day", 2)) * 3)
+    candidates = data.get("candidates", [])[: int(cfg.get("max_repos_per_day", 2))]
+
+    state_file = os.path.join(STATE, f"{today()}.md")
+    os.makedirs(STATE, exist_ok=True)
+    os.makedirs(os.path.join(ROOT, "work"), exist_ok=True)
+    if not os.path.exists(state_file):
+        with open(state_file, "w", encoding="utf-8") as f:
+            f.write(f"# {today()} — contributor-bot run (budget {args.budget_minutes} min)\n\n")
+
+    if args.dry_run:
+        print(f"Plan for {today()} (budget {args.budget_minutes} min, {per_repo} min/repo):")
+        for c in candidates:
+            print(f" - {c['repo']} ★{c['stars']} inviting:{c['inviting_issues']}")
+        return 0
+
+    deadline = time.time() + args.budget_minutes * 60
+    for c in candidates:
+        remaining = int((deadline - time.time()) // 60)
+        if remaining < 10:
+            log(state_file, f"Budget spent ({args.budget_minutes} min). Stopping.")
+            break
+        slot = min(per_repo, remaining)
+        brief = build_brief(c, slot)
+        run_worker(brief, slot, state_file, c["repo"])
+
+    log(state_file, "DAILY RUN COMPLETE.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,92 @@
+# opensource-contributor-bot
+
+Daily AI contributor built on the **Hermes harness**. Every day it finds
+important open-source projects (science, AI, and high-impact work in general),
+picks beginner-friendly but meaningful issues, and contributes real code —
+up to **2 hours per day** — via fork + pull request. Nothing is ever pushed
+directly to upstream.
+
+Private repo. Maintained by Omar + Johan.
+
+## How it works
+
+```
+                ┌─────────────────────────────────────────┐
+                │  Hermes cron  (daily, 09:00)             │
+                │  prompt: agent/prompts/scout.md          │
+                │  continuity: on (remembers yesterday)    │
+                └───────────────┬─────────────────────────┘
+                                │ tick (≤3 min: scout only)
+                                ▼
+                ┌─────────────────────────────────────────┐
+                │  agent/find_projects.py                  │
+                │  GitHub API search, no LLM, deterministic│
+                │  → state/candidates-YYYY-MM-DD.json      │
+                └───────────────┬─────────────────────────┘
+                                │
+                                ▼
+                ┌─────────────────────────────────────────┐
+                │  agent/run_daily.py --budget-minutes 120 │
+                │  detached long-runner (NOT inside cron)  │
+                │  spawns: hermes chat -q worker.md        │
+                │  per repo until the 2h budget is spent   │
+                └───────────────┬─────────────────────────┘
+                                │ fork → branch → fix → test → PR
+                                ▼
+                     upstream repos get real PRs
+```
+
+Why two stages? Hermes cron ticks have a **3-minute hard limit** — enough to
+*scout*, never enough to *contribute*. So cron scouts and launches the
+detached 2-hour runner. The runner is a normal Python process on your machine
+(Omar's Windows box), each work unit executed by a full Hermes agent
+(`hermes chat -q`), which keeps tool access, memory, and skills.
+
+## Quick start
+
+```bash
+cd opensource-contributor-bot
+cp .env.example .env        # add GITHUB_TOKEN (repo + workflow scopes)
+pip install -r requirements.txt
+
+# 1. Scout only (fast, shows what would be picked today)
+python agent/find_projects.py --top 10
+
+# 2. Full daily run (up to 2h, detached recommended)
+python agent/run_daily.py --budget-minutes 120
+
+# 3. Install the daily Hermes cron (scout @ 09:00, launches runner)
+bash scripts/setup_hermes_cron.sh
+```
+
+Windows (git-bash is fine for all of the above). The runner also works from
+PowerShell: `python agent/run_daily.py`.
+
+## Repo layout
+
+| Path | What |
+|---|---|
+| `agent/run_daily.py` | Daily orchestrator, owns the 2h budget |
+| `agent/find_projects.py` | Deterministic GitHub scout (no LLM) |
+| `agent/prompts/scout.md` | Prompt used by the cron tick |
+| `agent/prompts/worker.md` | Prompt used per contribution (`hermes chat -q`) |
+| `config/targets.yaml` | Topics, languages, thresholds — edit your taste |
+| `scripts/setup_hermes_cron.sh` | Installs the daily Hermes cron job |
+| `state/` | Daily logs + candidates (gitignored except `.gitkeep`) |
+| `AGENTS.md` | Hard rules every worker agent must obey |
+| `CONTRIBUTING.md` | Human guide for Omar + Johan |
+
+## Safety rules (enforced in `AGENTS.md` + worker prompt)
+
+- Fork-only. Never push to upstream `main`.
+- One issue → one branch → one PR. Conventional commits.
+- Run the repo's tests before opening a PR.
+- Max 3 CI-fix attempts, then stop and log.
+- Stop when the 2h budget is spent, mid-work is committed to the fork and logged.
+- Every run writes `state/YYYY-MM-DD.md` — what was picked, what was skipped, PR URLs.
+
+## Config
+
+Edit `config/targets.yaml`: topics (`machine-learning`, `climate`,
+`bioinformatics`, ...), languages, `min_stars`, `max_repos_per_day`,
+`labels` (`good first issue`, `help wanted`, `documentation`).
