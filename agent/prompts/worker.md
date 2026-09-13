@@ -17,8 +17,7 @@ Timebox: **{minutes} minutes TOTAL** — stop cleanly when told the budget is sp
 3. Implement the smallest correct fix. Follow the repo's style and tests.
 4. Run the affected tests. Paste the result summary into the log file.
 5. Commit (conventional commits), push to YOUR fork, open a PR to upstream with:
-   Summary / Test plan / `Closes <issue-url>`. Be honest that you are an AI-assisted
-   contributor and describe verification.
+   Summary / Test plan / `Closes <issue-url>`.
 6. Watch CI. Max 3 fix attempts. Never merge on red, never push to upstream main.
 7. Append to `{state_file}`: issue chosen, branch, test result, PR URL or failure reason.
 
