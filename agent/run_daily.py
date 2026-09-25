@@ -84,6 +84,24 @@ def build_brief(candidate: dict, minutes: int) -> str:
 # repo (scout, briefs, state logs, fork flow) is harness-agnostic: the worker
 # gets the same markdown brief and the same AGENTS.md rules either way.
 HARNESS_BIN = {"hermes": "hermes", "opencode": "opencode", "claude": "claude"}
+HARNESS_ORDER = ("hermes", "opencode", "claude")  # auto-detect preference
+
+
+def pick_harness(preferred: str) -> str:
+    """Resolve 'auto' to the first agent CLI actually installed here.
+
+    Makes a fresh `git clone` on a machine without Hermes work as-is: run
+    `python agent/run_daily.py` and it uses whatever agent CLI is present.
+    """
+    if preferred != "auto":
+        return preferred
+    for h in HARNESS_ORDER:
+        if resolve_exe(HARNESS_BIN[h]):
+            return h
+    raise SystemExit(
+        "ERROR: --harness auto found no agent CLI on PATH "
+        "(need one of: hermes, opencode, claude). Install one or pass --harness explicitly."
+    )
 
 
 def resolve_exe(name: str) -> str | None:
@@ -168,12 +186,13 @@ def run_worker(brief: str, minutes: int, state_file: str, repo: str, harness: st
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--budget-minutes", type=int, default=120)
-    ap.add_argument("--harness", default=os.environ.get("WORKER_HARNESS", "hermes"),
-                    choices=["hermes", "opencode", "claude"],
-                    help="agent CLI that runs each worker slot (default: hermes, or $WORKER_HARNESS)")
+    ap.add_argument("--harness", default=os.environ.get("WORKER_HARNESS", "auto"),
+                    choices=["auto", "hermes", "opencode", "claude"],
+                    help="agent CLI per worker slot; auto = first one installed (default: auto, or $WORKER_HARNESS)")
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "targets.yaml"))
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    harness = pick_harness(args.harness)
 
     cfg = load_yaml(args.config)
     per_repo = max(20, args.budget_minutes // max(1, int(cfg.get("max_repos_per_day", 2))))
@@ -185,10 +204,10 @@ def main() -> int:
     os.makedirs(os.path.join(ROOT, "work"), exist_ok=True)
     if not os.path.exists(state_file):
         with open(state_file, "w", encoding="utf-8") as f:
-            f.write(f"# {today()} — contributor-bot run (budget {args.budget_minutes} min, harness {args.harness})\n\n")
+            f.write(f"# {today()} — contributor-bot run (budget {args.budget_minutes} min, harness {harness})\n\n")
 
     if args.dry_run:
-        print(f"Plan for {today()} (budget {args.budget_minutes} min, {per_repo} min/repo):")
+        print(f"Plan for {today()} (budget {args.budget_minutes} min, {per_repo} min/repo, harness {harness}):")
         for c in candidates:
             print(f" - {c['repo']} ★{c['stars']} inviting:{c['inviting_issues']}")
         return 0
@@ -201,7 +220,7 @@ def main() -> int:
             break
         slot = min(per_repo, remaining)
         brief = build_brief(c, slot)
-        run_worker(brief, slot, state_file, c["repo"], harness=args.harness)
+        run_worker(brief, slot, state_file, c["repo"], harness=harness)
 
     log(state_file, "DAILY RUN COMPLETE.")
     return 0

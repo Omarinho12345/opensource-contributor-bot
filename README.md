@@ -98,9 +98,13 @@ WORKER_HARNESS=claude python agent/run_daily.py
 
 | Harness | Worker command | Model override |
 |---|---|---|
-| `hermes` (default) | `hermes chat -q "<brief>"` | `HERMES_WORKER_PROVIDER` / `HERMES_WORKER_MODEL` |
+| `auto` (default) | first installed of hermes → opencode → claude | — |
+| `hermes` | `hermes chat -q "<brief>"` | `HERMES_WORKER_PROVIDER` / `HERMES_WORKER_MODEL` |
 | `opencode` | `opencode run "<brief>" --title contribute <repo>` | `OPENCODE_WORKER_MODEL=provider/model` |
 | `claude` | `claude -p "<brief>" --dangerously-skip-permissions` | `CLAUDE_WORKER_MODEL` |
+
+`auto` means a fresh clone on a machine without Hermes still works: it runs on
+whatever agent CLI is installed. If none is found it exits with a clear error.
 
 Notes:
 - The brief is passed as argv in all three cases (≈3 KB, no temp files).
@@ -112,6 +116,26 @@ Notes:
 - Prereqs per harness: opencode → `opencode auth login` (+ working session DB);
   claude → `/login`. Verify with the `--dry-run` flag first: it prints today's
   plan without spending budget.
+
+## "Clone it and use it" — what a fresh clone has, and what it doesn't
+
+A plain `git clone` is enough for any agent (Hermes, opencode, Claude Code, …):
+`README.md` + `AGENTS.md` are the contract it reads, and the scripts are plain
+Python (no framework imports). Files that travel: `agent/`, `config/targets.yaml`,
+`AGENTS.md`, `CONTRIBUTING.md`, `requirements.txt`.
+
+gitignored, so **not** in a clone:
+
+| Missing from a clone | Why it matters | On the new machine |
+|---|---|---|
+| `.env` (`GITHUB_TOKEN`) | no fork/push/PR without it | `cp .env.example .env`, paste a PAT (scopes: `repo`, `workflow`, `read:org`) |
+| `state/*` (logs, candidates) | no memory of yesterday's picks | optional: copy `state/` over for continuity, else it starts fresh |
+| `work/` (fork clones) | re-cloned on demand | nothing |
+| `.venv` | dependencies | `pip install -r requirements.txt` |
+
+So a new machine needs exactly three things: access to this private repo, a PAT
+in `.env`, and one agent CLI installed + logged in. Then
+`python agent/run_daily.py --dry-run` (free) and the real run.
 
 ## Config
 
