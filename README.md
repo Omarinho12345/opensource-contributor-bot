@@ -85,6 +85,34 @@ PowerShell: `python agent/run_daily.py`.
 - Stop when the 2h budget is spent, mid-work is committed to the fork and logged.
 - Every run writes `state/YYYY-MM-DD.md` — what was picked, what was skipped, PR URLs.
 
+## Other harnesses (opencode / Claude Code)
+
+Only the worker CLI is Hermes-specific. The scout, the briefs, the 2h budget,
+the state logs and the fork-only flow are harness-agnostic — swap the worker
+with one flag (or one env var):
+
+```bash
+python agent/run_daily.py --harness opencode --budget-minutes 120
+WORKER_HARNESS=claude python agent/run_daily.py
+```
+
+| Harness | Worker command | Model override |
+|---|---|---|
+| `hermes` (default) | `hermes chat -q "<brief>"` | `HERMES_WORKER_PROVIDER` / `HERMES_WORKER_MODEL` |
+| `opencode` | `opencode run "<brief>" --title contribute <repo>` | `OPENCODE_WORKER_MODEL=provider/model` |
+| `claude` | `claude -p "<brief>" --dangerously-skip-permissions` | `CLAUDE_WORKER_MODEL` |
+
+Notes:
+- The brief is passed as argv in all three cases (≈3 KB, no temp files).
+- opencode reads `AGENTS.md` from the cwd itself, so the fork-only rules apply
+  with no extra prompting.
+- The Hermes cron can stay as the **clock** even if the worker runs elsewhere —
+  only the runner's worker command changes. To drop Hermes entirely, schedule
+  `opencode run "$(cat agent/prompts/scout.md)"` daily with Task Scheduler.
+- Prereqs per harness: opencode → `opencode auth login` (+ working session DB);
+  claude → `/login`. Verify with the `--dry-run` flag first: it prints today's
+  plan without spending budget.
+
 ## Config
 
 Edit `config/targets.yaml`: topics (`machine-learning`, `climate`,

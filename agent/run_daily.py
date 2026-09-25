@@ -4,7 +4,8 @@ Flow:
   1. Run find_projects.py (or reuse today's state/candidates-YYYY-MM-DD.json).
   2. For each candidate (up to max_repos_per_day): build a worker brief from
      agent/prompts/worker.md + the repo + sample issues, then run it as a full
-     Hermes agent:  `hermes chat -q "<brief>"`.
+     agent CLI:  `hermes chat -q "<brief>"`  (default harness).
+     Swap harness with `--harness opencode|claude` or env WORKER_HARNESS=opencode.
   3. Stop when the budget is spent. Log everything to state/YYYY-MM-DD.md.
 
 Designed to run DETACHED (cron ticks die after 3 min — this runner lives for
@@ -19,6 +20,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -78,21 +80,75 @@ def build_brief(candidate: dict, minutes: int) -> str:
     )
 
 
-def run_worker(brief: str, minutes: int, state_file: str, repo: str) -> int:
-    hermes = shutil.which("hermes")
-    if not hermes:
-        log(state_file, "ERROR: `hermes` CLI not on PATH. Install Hermes first.")
-        return 3
-    # Model comes from the profile default (muse-spark contributor tier).
-    # Override per-run without code changes:
-    #   HERMES_WORKER_PROVIDER=opencode-free HERMES_WORKER_MODEL=<id>
-    cmd = [hermes, "chat", "-q", brief]
-    provider = os.environ.get("HERMES_WORKER_PROVIDER", "")
-    model = os.environ.get("HERMES_WORKER_MODEL", "")
-    if provider:
-        cmd += ["--provider", provider]
+# Harness = the agent CLI that runs one worker slot. Everything else in this
+# repo (scout, briefs, state logs, fork flow) is harness-agnostic: the worker
+# gets the same markdown brief and the same AGENTS.md rules either way.
+HARNESS_BIN = {"hermes": "hermes", "opencode": "opencode", "claude": "claude"}
+
+
+def resolve_exe(name: str) -> str | None:
+    """Real executable for `name`; on Windows unpacks npm .cmd shims.
+
+    `shutil.which("opencode")` returns an `opencode.CMD` batch shim, which
+    CreateProcess cannot start (WinError 193). The shim is a 6-line cmd script
+    that points at the real binary, so read the path out of it.
+    """
+    found = shutil.which(name)
+    if not found:
+        return None
+    if os.name == "nt" and found.lower().endswith((".cmd", ".bat")):
+        try:
+            with open(found, encoding="utf-8", errors="ignore") as f:
+                for m in re.finditer(r'"([^"]*\.exe)"', f.read()):
+                    cand = m.group(1).replace("%dp0%", os.path.dirname(found))
+                    if os.path.exists(cand):
+                        return cand
+        except OSError:
+            pass
+    return found
+
+
+def build_worker_cmd(harness: str, brief: str, repo: str) -> list[str]:
+    """Command line for one worker slot on `harness` (hermes|opencode|claude)."""
+    binary = HARNESS_BIN.get(harness)
+    if binary is None:
+        raise SystemExit(f"ERROR: unknown harness {harness!r} (hermes|opencode|claude)")
+    exe = resolve_exe(binary)
+    if not exe:
+        raise SystemExit(f"ERROR: `{binary}` CLI not on PATH — install it or pick another --harness.")
+
+    if harness == "hermes":
+        # Model comes from the profile default (muse-spark contributor tier).
+        # Override per-run without code changes:
+        #   HERMES_WORKER_PROVIDER=opencode-free HERMES_WORKER_MODEL=<id>
+        cmd = [exe, "chat", "-q", brief]
+        provider = os.environ.get("HERMES_WORKER_PROVIDER", "")
+        model = os.environ.get("HERMES_WORKER_MODEL", "")
+        if provider:
+            cmd += ["--provider", provider]
+        if model:
+            cmd += ["-m", model]
+        return cmd
+
+    if harness == "opencode":
+        # opencode reads AGENTS.md in the cwd by itself, so the fork-only rules
+        # apply without prompt plumbing. Model: OPENCODE_WORKER_MODEL=provider/model
+        cmd = [exe, "run", brief, "--title", f"contribute {repo}"]
+        model = os.environ.get("OPENCODE_WORKER_MODEL", "")
+        if model:
+            cmd += ["-m", model]
+        return cmd
+
+    # claude (Claude Code): -p = headless print mode
+    cmd = [exe, "-p", brief, "--dangerously-skip-permissions"]
+    model = os.environ.get("CLAUDE_WORKER_MODEL", "")
     if model:
-        cmd += ["-m", model]
+        cmd += ["--model", model]
+    return cmd
+
+
+def run_worker(brief: str, minutes: int, state_file: str, repo: str, harness: str = "hermes") -> int:
+    cmd = build_worker_cmd(harness, brief, repo)
     timeout = minutes * 60 + 120
     log(state_file, f"WORKER START {repo} (slot {minutes} min)")
     try:
@@ -112,6 +168,9 @@ def run_worker(brief: str, minutes: int, state_file: str, repo: str) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--budget-minutes", type=int, default=120)
+    ap.add_argument("--harness", default=os.environ.get("WORKER_HARNESS", "hermes"),
+                    choices=["hermes", "opencode", "claude"],
+                    help="agent CLI that runs each worker slot (default: hermes, or $WORKER_HARNESS)")
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "targets.yaml"))
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -126,7 +185,7 @@ def main() -> int:
     os.makedirs(os.path.join(ROOT, "work"), exist_ok=True)
     if not os.path.exists(state_file):
         with open(state_file, "w", encoding="utf-8") as f:
-            f.write(f"# {today()} — contributor-bot run (budget {args.budget_minutes} min)\n\n")
+            f.write(f"# {today()} — contributor-bot run (budget {args.budget_minutes} min, harness {args.harness})\n\n")
 
     if args.dry_run:
         print(f"Plan for {today()} (budget {args.budget_minutes} min, {per_repo} min/repo):")
@@ -142,7 +201,7 @@ def main() -> int:
             break
         slot = min(per_repo, remaining)
         brief = build_brief(c, slot)
-        run_worker(brief, slot, state_file, c["repo"])
+        run_worker(brief, slot, state_file, c["repo"], harness=args.harness)
 
     log(state_file, "DAILY RUN COMPLETE.")
     return 0
