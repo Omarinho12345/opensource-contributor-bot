@@ -31,8 +31,15 @@ repos:
   langchain-ai/langchain:
     base_branch: master
     lint: ruff
-    notes: 'PR template exists; crash-with-repro archetype. Monorepo: run ruff scoped
-      to changed package dir (libs/core), root has no ruff config. First run 2026-09-28.'
+    notes: "PR template exists; crash-with-repro archetype. Monorepo: run ruff scoped\
+      \ to changed package dir (libs/core), root has no ruff config. REQUIRE-ASSIGNMENT:\
+      \ require-issue-link bot auto-closes PRs from unassigned contributors \u2014\
+      \ comment approach + wait for assignment first (see #40883). First runs 2026-09-28."
+  open-webui/open-webui:
+    base_branch: dev
+    cla_required: true
+    notes: PR template demands CLA checkbox + maintainer invitation for non-i18n PRs.
+      Unsolicited PRs risky. 2026-09-28.
   pytorch/pytorch:
     ai_policy: banned
     base_branch: main
