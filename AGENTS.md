@@ -1,6 +1,7 @@
 # AGENTS.md — hard rules for every agent working in this repo or spawned by it
 
 These rules apply to the scout, the worker (`hermes chat -q`), and any human-assisted run.
+`agent/ORCHESTRATION.md` is the companion playbook (roles, swarm rules, scouting, handoffs).
 
 ## 1. Fork-only contributions
 - NEVER push to an upstream repository you don't own.
@@ -32,3 +33,10 @@ These rules apply to the scout, the worker (`hermes chat -q`), and any human-ass
 ## 7. Logging
 - Every run appends to `state/YYYY-MM-DD.md`: candidates considered, chosen issue + why, branch, test result, PR URL or failure reason.
 - Candidates JSON goes to `state/candidates-YYYY-MM-DD.json`.
+
+## 8. Pre-push gates + policy memory
+- Run `python agent/pre_push_checks.py --workdir <clone> --repo <owner/repo> --base upstream/<branch>`
+  inside the clone and get all PASS before pushing. Red = fix, don't push.
+- After every run, record what the repo taught you:
+  `python agent/repo_policy.py --record <owner/repo> --field key=value`
+  so `config/repo-policy.yaml` keeps the next run from re-learning it.

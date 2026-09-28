@@ -68,9 +68,20 @@ PowerShell: `python agent/run_daily.py`.
 |---|---|
 | `agent/run_daily.py` | Daily orchestrator, owns the 2h budget |
 | `agent/find_projects.py` | Deterministic GitHub scout (no LLM) |
+| `agent/repo_policy.py` | Per-repo policy memory (`--get`, `--record`) |
+| `agent/pre_push_checks.py` | Pre-push gates: destination/secrets/base/diffstat/lint (`--self-test`) |
+| `agent/self_review.py` | Adversarial pre-submit review of the diff (`--self-test`) |
+| `agent/pr_tracker.py` | PR lifecycle: `--track`, `--poll`, `--report`, `--stats` |
+| `agent/digest.py` | Daily human digest + action queue |
+| `agent/onboard.py` | New-repo onboarding to a policy draft (`--write` to save) |
+| `agent/score.py` | Expected-value ranking of scout candidates |
+| `agent/backtest.py` | Replay scout history vs tracked outcomes |
+| `agent/ORCHESTRATION.md` | System playbook: roles, swarm rules, scouting, handoffs |
 | `agent/prompts/scout.md` | Prompt used by the cron tick |
 | `agent/prompts/worker.md` | Prompt used per contribution (`hermes chat -q`) |
 | `config/targets.yaml` | Topics, languages, thresholds — edit your taste |
+| `config/repo-policy.yaml` | Learned per-repo policy (base branch, CLA, AI stance, lint, submit mode) |
+| `config/archetypes.yaml` | Issue archetypes + playbooks triage assigns to workers |
 | `scripts/setup_hermes_cron.sh` | Installs the daily Hermes cron job |
 | `state/` | Daily logs + candidates (gitignored except `.gitkeep`) |
 | `AGENTS.md` | Hard rules every worker agent must obey |
@@ -80,10 +91,20 @@ PowerShell: `python agent/run_daily.py`.
 
 - Fork-only. Never push to upstream `main`.
 - One issue → one branch → one PR. Conventional commits.
+- Pre-push gates + adversarial self-review must pass before pushing.
+- `human-gate` repos: prepare branch + PR text, stop for human approval.
 - Run the repo's tests before opening a PR.
 - Max 3 CI-fix attempts, then stop and log.
 - Stop when the 2h budget is spent, mid-work is committed to the fork and logged.
 - Every run writes `state/YYYY-MM-DD.md` — what was picked, what was skipped, PR URLs.
+
+## After the PR opens
+
+Track it: `python agent/pr_tracker.py --track owner/repo 123 --issue URL --branch fix/x`,
+then `python agent/pr_tracker.py --poll` refreshes states (open → ci-red →
+review → stalled → merged/closed). `python agent/digest.py` prints your morning
+action queue. `python agent/pr_tracker.py --stats` feeds per-repo merge rates
+back into scout scoring (`agent/score.py`).
 
 ## Other harnesses (opencode / Claude Code)
 
@@ -122,7 +143,7 @@ Notes:
 A plain `git clone` is enough for any agent (Hermes, opencode, Claude Code, …):
 `README.md` + `AGENTS.md` are the contract it reads, and the scripts are plain
 Python (no framework imports). Files that travel: `agent/`, `config/targets.yaml`,
-`AGENTS.md`, `CONTRIBUTING.md`, `requirements.txt`.
+`config/repo-policy.yaml`, `AGENTS.md`, `CONTRIBUTING.md`, `requirements.txt`.
 
 gitignored, so **not** in a clone:
 

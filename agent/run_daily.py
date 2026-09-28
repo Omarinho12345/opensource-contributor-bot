@@ -68,6 +68,11 @@ def build_brief(candidate: dict, minutes: int) -> str:
         f"- #{s['number']} [{s['label']}] {s['title']} — {s['url']}"
         for s in candidate.get("sample_issues", [])[:4]
     ) or "(pick any open `good first issue` / `help wanted` issue yourself)"
+    try:
+        from repo_policy import brief_block
+        policy = brief_block(candidate["repo"])
+    except Exception:
+        policy = "(repo policy unavailable — check CONTRIBUTING/AI policy yourself.)"
     return template.format(
         repo=candidate["repo"],
         repo_url=candidate["url"],
@@ -77,6 +82,8 @@ def build_brief(candidate: dict, minutes: int) -> str:
         minutes=minutes,
         workdir=os.path.join(ROOT, "work"),
         state_file=os.path.join(STATE, f"{today()}.md"),
+        bot_root=ROOT,
+        policy=policy,
     )
 
 
@@ -191,6 +198,9 @@ def main() -> int:
                     help="agent CLI per worker slot; auto = first one installed (default: auto, or $WORKER_HARNESS)")
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "targets.yaml"))
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--allow-hostile", action="store_true",
+                    help="also work repos whose policy says ai_policy=hostile "
+                    "(banned repos are always skipped)")
     args = ap.parse_args()
     harness = pick_harness(args.harness)
 
@@ -199,12 +209,33 @@ def main() -> int:
     data = ensure_candidates(top=int(cfg.get("max_repos_per_day", 2)) * 3)
     candidates = data.get("candidates", [])[: int(cfg.get("max_repos_per_day", 2))]
 
+    # P0 enforcement: policy is a lock, not advice. Banned repos are always
+    # skipped; hostile ones need --allow-hostile.
+    try:
+        from repo_policy import get as policy_get
+    except Exception:
+        policy_get = None  # type: ignore
+    skipped: list[str] = []
+    kept: list[dict] = []
+    for c in candidates:
+        stance = (policy_get(c["repo"]).get("ai_policy")
+                  if policy_get else "unknown")
+        if stance == "banned":
+            skipped.append(f"{c['repo']} (ai_policy=banned)")
+        elif stance == "hostile" and not args.allow_hostile:
+            skipped.append(f"{c['repo']} (ai_policy=hostile, needs --allow-hostile)")
+        else:
+            kept.append(c)
+    candidates = kept
+
     state_file = os.path.join(STATE, f"{today()}.md")
     os.makedirs(STATE, exist_ok=True)
     os.makedirs(os.path.join(ROOT, "work"), exist_ok=True)
     if not os.path.exists(state_file):
         with open(state_file, "w", encoding="utf-8") as f:
             f.write(f"# {today()} — contributor-bot run (budget {args.budget_minutes} min, harness {harness})\n\n")
+    for s in skipped:
+        log(state_file, f"SKIP {s}")
 
     if args.dry_run:
         print(f"Plan for {today()} (budget {args.budget_minutes} min, {per_repo} min/repo, harness {harness}):")

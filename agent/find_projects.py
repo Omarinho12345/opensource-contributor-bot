@@ -181,7 +181,7 @@ def main() -> int:
     show = top[: args.top]
     print(f"\nTop {len(show)} for {today} (saved {out_path}):")
     for i, c in enumerate(show, 1):
-        print(f"{i}. {c['repo']}  ★{c['stars']}  [{c['language']}]  inviting:{c['inviting_issues']}  score:{c['score']}")
+        print(f"{i}. {c['repo']}  stars={c['stars']}  [{c['language']}]  inviting:{c['inviting_issues']}  score:{c['score']}")
         print(f"   {c['description']}")
         for s in c["sample_issues"][:2]:
             print(f"   - #{s['number']} [{s['label']}] {s['title']}  {s['url']}")

@@ -1,0 +1,46 @@
+defaults:
+  ai_policy: unknown
+  base_branch: main
+  cla_required: unknown
+  lint: unknown
+  submit: human-gate
+repos:
+  Significant-Gravitas/AutoGPT:
+    ai_policy: ok
+    base_branch: dev
+    cla_required: true
+    lint: ruff
+    notes: "PRs must target `dev` and come from a feature branch; the bot auto-retargets\
+      \ master-based PRs, dragging master-vs-dev drift into the diff. Branch from\
+      \ upstream/dev. Backend tests need the poetry env + prisma client (not runnable\
+      \ on a bare box \u2014 rely on CI). Reviewers auto-assigned (ntindle/kcze).\
+      \ Learned from PR #14993 (2026-09).\n"
+    submit: human-gate
+  huggingface/transformers:
+    ai_policy: ok-with-quality
+    base_branch: main
+    cla_required: false
+    lint: ruff
+    notes: 'Maintainers close low-effort agent PRs on sight (see #49100). Always run
+      `ruff format --check` + `ruff check` on changed files before pushing; CI skips
+      all tests when quality fails. Needs a real regression test with red/green proof.
+      Learned from PR #49118 (2026-09).
+
+      '
+    submit: human-gate
+  langchain-ai/langchain:
+    base_branch: master
+    lint: ruff
+    notes: 'PR template exists; crash-with-repro archetype. Monorepo: run ruff scoped
+      to changed package dir (libs/core), root has no ruff config. First run 2026-09-28.'
+  pytorch/pytorch:
+    ai_policy: banned
+    base_branch: main
+    cla_required: false
+    lint: unknown
+    notes: 'CLAUDE.md/AI_POLICY.md bans fully-agent-generated autonomous PRs (closed
+      on sight). Only attempt with explicit human pre-approval of exact content. Learned
+      2026-09-13 (worker did the port, opened no PR).
+
+      '
+    submit: human-gate

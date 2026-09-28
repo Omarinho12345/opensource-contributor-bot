@@ -1,0 +1,47 @@
+# Issue archetypes: each gets a mini-playbook. Triage picks the archetype along
+# with the issue so workers stop improvising structure.
+#
+# Fields per archetype: signs (how triage recognizes it), playbook (worker
+# steps), proof (what the PR body must show), pitfalls.
+
+docs-i18n:
+  signs: ["label documentation/i18n", "translation", "typo", "guides"]
+  playbook: >
+    Touch only the documented pages. Follow the repo's docs style. No code
+    changes. Verify with the docs build or link check if one exists.
+  proof: "before/after excerpt, docs build or link-check output"
+  pitfalls: "Drive-by rewording of unrelated pages; translation without native review."
+
+lint-hygiene:
+  signs: ["label chore/lint", "ruff/eslint warnings", "unused imports", "formatting"]
+  playbook: >
+    Run the repo's own linter config first; fix only flagged sites. Never
+    reformat unrelated files. Keep the diff purely mechanical.
+  proof: "linter output before/after on changed files"
+  pitfalls: "Reformatting the world; mixing behavior changes into a lint PR."
+
+crash-with-repro:
+  signs: ["label bug", "traceback", "minimal repro script in issue"]
+  playbook: >
+    Reproduce first (red), fix minimally, re-run (green). Add the regression
+    test next to the repo's existing tests for that module.
+  proof: "red pre-fix log + green post-fix log, new test name"
+  pitfalls: "Fixing without reproducing; overly broad refactors around the bug."
+
+perf:
+  signs: ["label performance", "benchmark numbers", "profiling"]
+  playbook: >
+    Benchmark before/after on the same machine with the same script. Keep
+    results identical (no behavior change) unless the issue says otherwise.
+    Small, reviewable diffs — perf PRs get extra suspicion.
+  proof: "before/after timings, correctness check output"
+  pitfalls: "Unreproducible 'feels faster' claims; trading readability for 2%."
+
+flaky-test:
+  signs: ["label flaky/test", "intermittent CI failure", "race", "timing-sensitive"]
+  playbook: >
+    Reproduce the flake by looping the test (≥20 runs). Fix ordering/timing
+    assumptions, never silence with longer sleeps unless that's the accepted
+    pattern in that repo. Show loop counts before/after.
+  proof: "loop-run counts (e.g. 3/20 failed → 0/50 failed)"
+  pitfalls: "Marking it xfail-and-forget; asserting on wall-clock timing."
