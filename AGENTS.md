@@ -40,3 +40,10 @@ These rules apply to the scout, the worker (`hermes chat -q`), and any human-ass
 - After every run, record what the repo taught you:
   `python agent/repo_policy.py --record <owner/repo> --field key=value`
   so `config/repo-policy.yaml` keeps the next run from re-learning it.
+
+## 9. Ship the bot itself
+- Standing rule: whenever this repo's own code is improved AND tested, commit
+  and push to origin `main` in the same session. Tested-but-unpushed work is
+  indistinguishable from no work — GitHub is the source of truth, not the laptop.
+- Never commit `.env`, `.venv/`, `state/` logs, or `work/` clones (all gitignored).
+  Verify with `git status --short` before committing.
