@@ -24,8 +24,10 @@ repos:
     notes: 'Maintainers close low-effort agent PRs on sight (see #49100). Always run
       `ruff format --check` + `ruff check` on changed files before pushing; CI skips
       all tests when quality fails. Needs a real regression test with red/green proof.
-      Learned from PR #49118 (2026-09).
-
+      Learned from PR #49118 (2026-09). Lazy import: eager packages_distributions()
+      costs 1-3s with torch>=2.14 — use cached accessor + __getattr__ compat (see
+      #49591 / PR #49612, 2026-10). Fork drifts fast — sync fork main to upstream
+      before branching or PR shows dirty.
       '
     submit: human-gate
   langchain-ai/langchain:
