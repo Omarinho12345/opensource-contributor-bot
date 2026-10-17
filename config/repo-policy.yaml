@@ -27,7 +27,12 @@ repos:
       Learned from PR #49118 (2026-09). Lazy import: eager packages_distributions()
       costs 1-3s with torch>=2.14 — use cached accessor + __getattr__ compat (see
       #49591 / PR #49612, 2026-10). Fork drifts fast — sync fork main to upstream
-      before branching or PR shows dirty.
+      before branching or PR shows dirty. Fresh-bug candidates: label:bug created
+      same day with tiny repro; check comments for "assign me" claims without a PR
+      — first PR wins, leave a courtesy comment flagging the collision. Model registration
+      archetype: plain-list module containers hide parameters from state_dict / .to(device)
+      (Mask2Former #49698 / PR #49703, 2026-10); grep modular_*.py first — the buggy
+      class may not be modularized, then editing modeling only is correct.
       '
     submit: human-gate
   langchain-ai/langchain:
