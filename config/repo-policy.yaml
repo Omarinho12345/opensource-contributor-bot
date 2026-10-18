@@ -13,8 +13,16 @@ repos:
     notes: "PRs must target `dev` and come from a feature branch; the bot auto-retargets\
       \ master-based PRs, dragging master-vs-dev drift into the diff. Branch from\
       \ upstream/dev. Backend tests need the poetry env + prisma client (not runnable\
-      \ on a bare box \u2014 rely on CI). Reviewers auto-assigned (ntindle/kcze).\
-      \ Learned from PR #14993 (2026-09).\n"
+      \ on a bare box \u2014 rely on CI). Reviewers auto-assigned (ntindle/kcze);\
+      \ requesting reviewers via API 404s for non-collaborators. Frontend is pnpm@10\
+      \ (npx pnpm@10.20.0 — corepack enable needs admin) + Node 24, vitest 4\n\
+      \ (no --setupFiles CLI flag; use --config with a temp config), happy-dom; MSW\
+      \ setup imports orval-generated src/app/api/__generated__ (gitignored) so the\
+      \ app setup cannot run locally — run new standalone tests with a stripped temp\
+      \ vitest config, no setupFiles. Prettier loads prettier-plugin-tailwindcss (fails\
+      \ without full checkout); --no-config --check sane. Git needs core.longpaths\
+      \ true. Fresh unclaimed bug catch: #15645 drift field names / PR #15665 (2026-10-18),\
+      \ sparse-checkout of copilot/stream + tests + mocks dirs only.\n"
     submit: human-gate
   huggingface/transformers:
     ai_policy: ok-with-quality
