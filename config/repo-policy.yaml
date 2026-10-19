@@ -15,10 +15,10 @@ repos:
       \ upstream/dev. Backend tests need the poetry env + prisma client (not runnable\
       \ on a bare box \u2014 rely on CI). Reviewers auto-assigned (ntindle/kcze);\
       \ requesting reviewers via API 404s for non-collaborators. Frontend is pnpm@10\
-      \ (npx pnpm@10.20.0 — corepack enable needs admin) + Node 24, vitest 4\n\
+      \ (npx pnpm@10.20.0 \u2014 corepack enable needs admin) + Node 24, vitest 4\n\
       \ (no --setupFiles CLI flag; use --config with a temp config), happy-dom; MSW\
       \ setup imports orval-generated src/app/api/__generated__ (gitignored) so the\
-      \ app setup cannot run locally — run new standalone tests with a stripped temp\
+      \ app setup cannot run locally \u2014 run new standalone tests with a stripped temp\
       \ vitest config, no setupFiles. Prettier loads prettier-plugin-tailwindcss (fails\
       \ without full checkout); --no-config --check sane. Git needs core.longpaths\
       \ true. Fresh unclaimed bug catch: #15645 drift field names / PR #15665 (2026-10-18),\
@@ -37,10 +37,13 @@ repos:
       #49591 / PR #49612, 2026-10). Fork drifts fast — sync fork main to upstream
       before branching or PR shows dirty. Fresh-bug candidates: label:bug created
       same day with tiny repro; check comments for "assign me" claims without a PR
-      — first PR wins, leave a courtesy comment flagging the collision. Model registration
-      archetype: plain-list module containers hide parameters from state_dict / .to(device)
-      (Mask2Former #49698 / PR #49703, 2026-10); grep modular_*.py first — the buggy
-      class may not be modularized, then editing modeling only is correct.
+      — first PR wins, leave a courtesy comment flagging the collision. Some reports
+      ship a verified fix candidate but no test (Qwen4-Exp cache reset #49745): race
+      the two-line fix + write the regression tests, PR #49749 (2026-10-19); model
+      registration archetype: plain-list module containers hide parameters from state_dict
+      / .to(device) (Mask2Former #49698 / PR #49703, 2026-10); grep modular_*.py
+      first — the buggy class may not be modularized, then editing modeling only
+      is correct.
       '
     submit: human-gate
   langchain-ai/langchain:
