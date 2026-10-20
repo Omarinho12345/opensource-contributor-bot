@@ -22,7 +22,22 @@ repos:
       \ vitest config, no setupFiles. Prettier loads prettier-plugin-tailwindcss (fails\
       \ without full checkout); --no-config --check sane. Git needs core.longpaths\
       \ true. Fresh unclaimed bug catch: #15645 drift field names / PR #15665 (2026-10-18),\
-      \ sparse-checkout of copilot/stream + tests + mocks dirs only.\n"
+      \ sparse-checkout of copilot/stream + tests + mocks dirs only.\n\
+      \ Open-PR cap (learned 2026-10-20): accounts without write access are limited\
+      \ to N open non-draft PRs (GitHub feature \"Limit open pull requests for users\
+      \ without write access\", shipped 2026-06-17). At the cap, REST POST /repos/{owner}/{repo}/pulls\
+      \ returns 404 {\"message\":\"Not Found\"} and GraphQL createPullRequest returns\
+      \ FORBIDDEN \"does not have the correct permissions to execute CreatePullRequest\"\
+      , while issue comments, fork pushes and same-fork PRs still work \u2014 do not\
+      \ misdiagnose this as a token-scope or fork-network bug. Draft PRs are exempt\
+      \ from the cap: create with \"draft\": true, explain the draft in the body,\
+      \ and ask a maintainer to mark ready (markPullRequestReadyForReview is gated\
+      \ too). Observed threshold: refused with 1 open non-draft PR (#15665), accepted\
+      \ as draft. Zero-side-effect probe: POST with a nonexistent head \u2014 404 means\
+      \ the gate refused, 422 means permission passed. 2026-10-20 batch: #15803\
+      \ (Discord empty message), #15804 (Notion numbered lists), #15805 (API-key terminal\
+      \ states), #15806 (Content-Disposition backslashes), #15807 (store review score\
+      \ bounds).\n"
     submit: human-gate
   huggingface/transformers:
     ai_policy: ok-with-quality
